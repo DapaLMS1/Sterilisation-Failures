@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sterilisation Failures Jigsaw</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'brand-primary': '#532A8C',
+                        'brand-secondary': '#9D8ABB',
+                        'brand-accent': '#7ABF49',
+                        'brand-accent-light': '#96BF78',
+                        'brand-light': '#C3ACE8',
+                        'brand-bg': '#F2F2F2',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        popIn: 'popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        fadeIn: 'fadeIn 0.5s ease-out forwards',
+                        shake: 'shake 0.4s ease-in-out'
+                    },
+                    keyframes: {
+                        popIn: {
+                            '0%': { transform: 'scale(0.8)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' }
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' }
+                        },
+                        shake: {
+                            '0%, 100%': { transform: 'translateX(0)' },
+                            '20%, 60%': { transform: 'translateX(-4px)' },
+                            '40%, 80%': { transform: 'translateX(4px)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --brand-primary: #532A8C;
+            --brand-secondary: #9D8ABB;
+            --brand-accent: #7ABF49;
+            --brand-accent-light: #96BF78;
+            --brand-light: #C3ACE8;
+            --brand-bg: #F2F2F2;
+        }
+
+        body {
+            background-color: var(--brand-bg);
+            overflow: hidden; /* Prevents page scrolling */
+            touch-action: none; 
+        }
+
+        .draggable {
+            touch-action: none; 
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: grab;
+            transition: transform 0.2s ease, filter 0.2s ease;
+            position: relative;
+            width: 250px; 
+            height: 250px;
+            filter: drop-shadow(0 4px 6px rgba(83, 42, 140, 0.15));
+        }
+
+        .draggable:active {
+            cursor: grabbing;
+        }
+
+        .draggable:hover {
+            transform: scale(1.05);
+            z-index: 50;
+            filter: drop-shadow(0 8px 12px rgba(83, 42, 140, 0.25));
+        }
+
+        /* The Board Slots */
+        .board-slot {
+            position: absolute;
+            width: 250px;
+            height: 250px;
+            transition: all 0.3s ease;
+        }
+
+        /* Internal text positioning */
+        .piece-text-container {
+            position: absolute;
+            inset: 40px; /* Aligns exactly with the 170x170 core of the puzzle piece */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            pointer-events: none;
+            color: var(--brand-primary);
+        }
+
+        .short-text {
+            font-size: 0.95rem;
+            font-weight: 800;
+            line-height: 1.2;
+            transition: opacity 0.3s ease;
+        }
+
+        .full-text {
+            display: none;
+            width: 100%;
+        }
+
+        .locked .short-text {
+            display: none;
+        }
+
+        .locked .full-text {
+            display: block;
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        /* Styling when locked into the canvas */
+        .locked svg path {
+            fill: #ffffff;
+            stroke: var(--brand-primary);
+            stroke-width: 6;
+            stroke-linejoin: round;
+        }
+        
+        /* Subtle glow when entire puzzle is complete */
+        .puzzle-complete .locked svg path {
+            fill: #f4f8fb;
+            transition: fill 1s ease;
+        }
+
+        /* Custom Scrollbar for Pool */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: var(--brand-secondary);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen text-brand-primary p-4 md:p-6 flex flex-col items-center">
+
+    <!-- Main Container ensuring no scroll -->
+    <div class="max-w-7xl w-full h-full flex flex-col">
+        
+        <!-- Header -->
+        <header class="shrink-0 mb-6 bg-white p-5 rounded-xl shadow-sm border-t-4 border-brand-primary flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-black mb-1 text-brand-primary tracking-tight">Troubleshooting Sterilisation</h1>
+                <p class="text-gray-600 font-medium text-sm md:text-base">
+                    Piece together the clues to discover the common causes of sterilisation failures.
+                </p>
+            </div>
+            <div class="bg-brand-primary text-white px-5 py-3 rounded-lg font-semibold shadow-md inline-flex items-center self-start md:self-auto text-sm md:text-base shrink-0">
+                Drag the pieces onto the canvas to uncover the troubleshooting guide.
+            </div>
+        </header>
+
+        <!-- Interactive Area -->
+        <div class="flex-1 flex flex-col lg:flex-row gap-6 items-stretch justify-center min-h-0">
+            
+            <!-- Left: The Jigsaw Canvas (Now specifically proportioned to be larger) -->
+            <div class="w-full lg:w-[60%] shrink-0 bg-white p-6 rounded-2xl shadow-md border border-gray-200 flex flex-col items-center justify-center relative overflow-x-auto min-h-[480px]">
+                
+                <div id="canvas-board" class="relative w-[590px] h-[420px] bg-brand-light/20 border-4 border-dashed border-brand-secondary/40 rounded-xl shadow-inner shrink-0 transition-colors duration-500 mx-auto">
+                    <!-- Slots will be injected here via JS -->
+                    
+                    <!-- Inner Success Overlay -->
+                    <div id="success-overlay" class="absolute inset-0 z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-500 rounded-xl bg-white/60 backdrop-blur-[2px]">
+                        <div id="success-card" class="bg-white border-4 border-brand-primary p-6 rounded-2xl shadow-2xl w-4/5 max-w-[320px] text-center transform scale-75 transition-transform duration-500 pointer-events-auto">
+                            <h2 class="text-2xl font-black text-brand-primary mb-2 uppercase tracking-tight">Congratulations!</h2>
+                            <p class="text-gray-600 mb-6 font-medium text-sm">You have successfully uncovered the troubleshooting guidelines for sterilisation failures.</p>
+                            <button onclick="location.reload()" class="bg-brand-accent hover:bg-brand-accent-light text-white font-bold py-3 px-6 rounded-full transition duration-300 w-full text-sm uppercase tracking-wider shadow-lg hover:shadow-xl hover:-translate-y-0.5 transform">
+                                Restart Activity
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: The Pool of Pieces (Takes remaining 40% of space) -->
+            <div class="w-full lg:w-[40%] bg-white p-6 rounded-2xl shadow-inner border border-gray-200 flex flex-col h-full overflow-hidden">
+                <h3 class="text-xl font-black mb-4 text-brand-primary border-b-2 border-brand-light pb-2 uppercase tracking-wide shrink-0">Jigsaw Pieces</h3>
+                
+                <!-- Scrollable pool area -->
+                <div id="pool" class="flex-1 flex flex-wrap gap-4 justify-center items-center content-start overflow-y-auto custom-scroll pb-4">
+                    <!-- Draggable pieces will be injected here -->
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Data Configuration for exactly 6 pieces (2 rows, 3 columns)
+        const puzzleConfig = [
+            // Row 0
+            { id: 0, t: 0, r: 1, b: -1, l: 0, short: 'Incomplete<br>Indicators', full: '<div class="font-bold text-[0.85rem] mb-1 leading-tight text-brand-primary">Incompletely Changed</div><div class="leading-tight text-[0.7rem] text-gray-700">If a Chemical Indicator (CI) shows a partial or uneven color change, the load is non-sterile.</div>' },
+            { id: 1, t: 0, r: -1, b: 1, l: -1, short: 'Shadowing<br>Effect', full: '<div class="font-bold text-[0.85rem] mb-1 leading-tight text-brand-primary">"Shadowing" Effect</div><div class="leading-tight text-[0.7rem] text-gray-700">This occurs when an indicator is blocked by an adjacent instrument or the chamber wall, preventing steam contact.</div>' },
+            { id: 2, t: 0, r: 0, b: -1, l: 1, short: 'Air<br>Pockets', full: '<div class="font-bold text-[0.85rem] mb-1 leading-tight text-brand-primary">Air Pockets</div><div class="leading-tight text-[0.7rem] text-gray-700">If air was not fully removed, the steam cannot reach the indicator, resulting in a "Fail" or "Incomplete" reading.</div>' },
+            // Row 1
+            { id: 3, t: 1, r: -1, b: 0, l: 0, short: 'Incorrect CI<br>Selection', full: '<div class="font-bold text-[0.85rem] mb-1 leading-tight text-brand-primary">Incorrect CI Selection</div><div class="leading-[1.15] text-[0.65rem] text-gray-700">Using a Class 6 indicator designed for an 18-minute cycle in a 3.5-minute cycle will result in a failure, even if the machine performed correctly.</div>' },
+            { id: 4, t: -1, r: 1, b: 0, l: 1, short: 'Wet Loads<br>& Wicking', full: '<div class="font-bold text-[0.85rem] mb-1 leading-tight text-brand-primary">"Wet Loads" & Risk</div><div class="leading-[1.15] text-[0.65rem] text-gray-700">A load is "wet" if visible water or moisture is present after drying.<br><br><b>The Risk:</b> Moisture creates a "wicking" effect, allowing bacteria to travel through paper fibers and contaminate instruments.</div>' },
+            { id: 5, t: 1, r: 0, b: 0, l: -1, short: 'Causes of<br>Wet Loads', full: '<div class="font-bold text-[0.85rem] mb-0.5 leading-tight text-brand-primary">Common Causes</div><div class="leading-[1.1] text-[0.65rem] text-gray-700 text-left px-1"><ul class="list-disc ml-2"><li><b>Overloading:</b> Too much metal mass prevents evaporation.</li><li><b>Orientation:</b> Bowls upright ("sumping") collect condensate.</li><li><b>Water Quality:</b> High minerals interfere with sensors.</li></ul></div>' }
+        ];
+
+        // Scaled Generator function for 250px jigsaw paths
+        function getPuzzlePath(t, r, b, l) {
+            let path = 'M 40 40 ';
+            
+            // Top Edge
+            path += t === 0 ? 'L 210 40 ' : (t === 1 ? 'L 105 40 C 105 10, 145 10, 145 40 L 210 40 ' : 'L 105 40 C 105 70, 145 70, 145 40 L 210 40 ');
+            
+            // Right Edge
+            path += r === 0 ? 'L 210 210 ' : (r === 1 ? 'L 210 105 C 240 105, 240 145, 210 145 L 210 210 ' : 'L 210 105 C 180 105, 180 145, 210 145 L 210 210 ');
+            
+            // Bottom Edge
+            path += b === 0 ? 'L 40 210 ' : (b === 1 ? 'L 145 210 C 145 240, 105 240, 105 210 L 40 210 ' : 'L 145 210 C 145 180, 105 180, 105 210 L 40 210 ');
+            
+            // Left Edge
+            path += l === 0 ? 'L 40 40 Z' : (l === 1 ? 'L 40 145 C 10 145, 10 105, 40 105 L 40 40 Z' : 'L 40 145 C 70 145, 70 105, 40 105 L 40 40 Z');
+            
+            return path;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvasBoard = document.getElementById('canvas-board');
+            const pool = document.getElementById('pool');
+            let placedCount = 0;
+
+            // 1. Build the Canvas Board Slots
+            puzzleConfig.forEach((data, index) => {
+                const slot = document.createElement('div');
+                slot.className = 'board-slot';
+                slot.dataset.id = data.id;
+                
+                // Position in 2x3 grid (each visual cell advances by 170px for the new size)
+                const col = index % 3;
+                const row = Math.floor(index / 3);
+                slot.style.top = `${row * 170}px`;
+                slot.style.left = `${col * 170}px`;
+
+                // Empty slot with no visible outline
+                slot.innerHTML = '';
+                canvasBoard.appendChild(slot);
+            });
+
+            // 2. Build the Draggable Pieces
+            const shuffledPieces = [...puzzleConfig].sort(() => Math.random() - 0.5);
+            
+            shuffledPieces.forEach(data => {
+                const piece = document.createElement('div');
+                piece.className = 'draggable';
+                piece.dataset.id = data.id;
+
+                const pathData = getPuzzlePath(data.t, data.r, data.b, data.l);
+                
+                // Dynamic padding: pushes text away from edges that have holes (-1)
+                const pt = data.t === -1 ? 32 : 8;
+                const pr = data.r === -1 ? 32 : 8;
+                const pb = data.b === -1 ? 32 : 8;
+                const pl = data.l === -1 ? 32 : 8;
+                
+                piece.innerHTML = `
+                    <svg viewBox="-6 -6 262 262" class="absolute inset-0 w-full h-full pointer-events-none">
+                        <path d="${pathData}" fill="var(--brand-light)" stroke="var(--brand-primary)" stroke-width="6" stroke-linejoin="round" />
+                    </svg>
+                    <div class="piece-text-container" style="padding: ${pt}px ${pr}px ${pb}px ${pl}px;">
+                        <span class="short-text">${data.short}</span>
+                        <div class="full-text">${data.full}</div>
+                    </div>
+                `;
+                pool.appendChild(piece);
+            });
+
+            // 3. Drag and Drop Logic
+            const draggables = document.querySelectorAll('.draggable');
+            const slots = document.querySelectorAll('.board-slot');
+            let draggedItem = null;
+            let ghost = null;
+            let startX, startY;
+
+            draggables.forEach(item => {
+                item.addEventListener('pointerdown', startDrag);
+            });
+
+            function startDrag(e) {
+                if (e.button !== 0 && e.type.includes('mouse')) return;
+                e.preventDefault();
+
+                draggedItem = e.currentTarget;
+                const rect = draggedItem.getBoundingClientRect();
+
+                // Create visual ghost for dragging
+                ghost = draggedItem.cloneNode(true);
+                ghost.style.position = 'fixed';
+                ghost.style.zIndex = '1000';
+                ghost.style.pointerEvents = 'none';
+                ghost.style.left = rect.left + 'px';
+                ghost.style.top = rect.top + 'px';
+                ghost.style.margin = '0';
+                
+                ghost.style.filter = 'drop-shadow(0 15px 25px rgba(83, 42, 140, 0.3))';
+                document.body.appendChild(ghost);
+
+                draggedItem.style.opacity = '0';
+
+                startX = e.clientX - rect.left;
+                startY = e.clientY - rect.top;
+
+                document.addEventListener('pointermove', drag);
+                document.addEventListener('pointerup', endDrag);
+            }
+
+            function drag(e) {
+                if (!ghost) return;
+                ghost.style.left = (e.clientX - startX) + 'px';
+                ghost.style.top = (e.clientY - startY) + 'px';
+
+                const ghostRect = ghost.getBoundingClientRect();
+                const ghostCenterX = ghostRect.left + ghostRect.width / 2;
+                const ghostCenterY = ghostRect.top + ghostRect.height / 2;
+
+                slots.forEach(s => s.classList.remove('drag-over'));
+                
+                let minDistance = 50; 
+                let closestSlot = null;
+
+                slots.forEach(slot => {
+                    if (slot.classList.contains('locked')) return;
+                    
+                    const slotRect = slot.getBoundingClientRect();
+                    const slotCenterX = slotRect.left + slotRect.width / 2;
+                    const slotCenterY = slotRect.top + slotRect.height / 2;
+                    const dist = Math.hypot(ghostCenterX - slotCenterX, ghostCenterY - slotCenterY);
+                    
+                    if (dist < minDistance) {
+                        minDistance = dist;
+                        closestSlot = slot;
+                    }
+                });
+
+                if (closestSlot) closestSlot.classList.add('drag-over');
+            }
+
+            function endDrag(e) {
+                document.removeEventListener('pointermove', drag);
+                document.removeEventListener('pointerup', endDrag);
+
+                if (!ghost || !draggedItem) return;
+
+                const ghostRect = ghost.getBoundingClientRect();
+                const ghostCenterX = ghostRect.left + ghostRect.width / 2;
+                const ghostCenterY = ghostRect.top + ghostRect.height / 2;
+
+                let minDistance = 50;
+                let targetSlot = null;
+
+                slots.forEach(slot => {
+                    slot.classList.remove('drag-over');
+                    if (slot.classList.contains('locked')) return;
+                    
+                    const slotRect = slot.getBoundingClientRect();
+                    const slotCenterX = slotRect.left + slotRect.width / 2;
+                    const slotCenterY = slotRect.top + slotRect.height / 2;
+                    const dist = Math.hypot(ghostCenterX - slotCenterX, ghostCenterY - slotCenterY);
+                    
+                    if (dist < minDistance) {
+                        minDistance = dist;
+                        targetSlot = slot;
+                    }
+                });
+
+                if (targetSlot && targetSlot.dataset.id === draggedItem.dataset.id) {
+                    handleCorrectMatch(draggedItem, targetSlot);
+                    ghost.remove();
+                    ghost = null;
+                    draggedItem = null;
+                } else {
+                    handleIncorrectMatch(draggedItem, ghost, targetSlot);
+                }
+            }
+
+            function handleCorrectMatch(item, slot) {
+                slot.classList.add('locked');
+                slot.innerHTML = item.innerHTML;
+                
+                item.remove(); 
+                
+                placedCount++;
+                if (placedCount === 6) {
+                    canvasBoard.classList.add('puzzle-complete');
+                    canvasBoard.classList.remove('border-dashed', 'border-brand-secondary/40', 'bg-brand-light/20');
+                    canvasBoard.classList.add('border-solid', 'bg-white', 'border-brand-primary');
+                    triggerWin();
+                }
+            }
+
+            function handleIncorrectMatch(item, ghostEl, slot) {
+                const rect = item.getBoundingClientRect();
+                ghostEl.style.transition = 'all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
+                ghostEl.style.left = rect.left + 'px';
+                ghostEl.style.top = rect.top + 'px';
+
+                setTimeout(() => {
+                    item.style.opacity = '1';
+                    ghostEl.remove();
+                    ghost = null;
+                    draggedItem = null;
+                }, 300);
+            }
+
+            function triggerWin() {
+                // Wait exactly 3 seconds before showing the modal and confetti
+                setTimeout(() => {
+                    const canvasRect = canvasBoard.getBoundingClientRect();
+                    
+                    const originX = (canvasRect.left + canvasRect.width / 2) / window.innerWidth;
+                    const originY = (canvasRect.top + canvasRect.height / 2) / window.innerHeight;
+
+                    confetti({
+                        particleCount: 150,
+                        spread: 100,
+                        origin: { x: originX, y: originY },
+                        colors: ['#532A8C', '#7ABF49', '#C3ACE8'], // Updated to brand colors
+                        disableForReducedMotion: true
+                    });
+
+                    const overlay = document.getElementById('success-overlay');
+                    const card = document.getElementById('success-card');
+                    
+                    overlay.classList.remove('opacity-0', 'pointer-events-none');
+                    card.classList.remove('scale-75');
+                    card.classList.add('scale-100');
+                    
+                }, 3000);
+            }
+        });
+    </script>
+</body>
+</html>
